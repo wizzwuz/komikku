@@ -28,15 +28,15 @@ class GetExtensionsByType(
             val enabledLanguages = flows[0] as Set<String>
             val showNsfwSources = flows[1] as Boolean
             val showLewd = flows[2] as Boolean
-            val _installed = flows[3] as List<Extension.Installed>
-            val _untrusted = flows[4] as List<Extension.Untrusted>
-            val _available = flows[5] as List<Extension.Available>
+            val installedExtensions = flows[3] as List<Extension.Installed>
+            val untrustedExtensions = flows[4] as List<Extension.Untrusted>
+            val availableExtensions = flows[5] as List<Extension.Available>
             val showNsfw = showNsfwSources && showLewd
 
-            val (updates, installed) = _installed
+            val (updates, installed) = installedExtensions
                 .filter {
                     showNsfw ||
-                        (!it.isNsfw && it.sources.none { source -> isNsfwSource(source.id, source.name, _installed) })
+                        (!it.isNsfw && it.sources.none { source -> isNsfwSource(source.id, source.name, installedExtensions) })
                 }
                 .sortedWith(
                     compareBy<Extension.Installed> {
@@ -45,22 +45,22 @@ class GetExtensionsByType(
                 )
                 .partition { it.hasUpdate }
 
-            val untrusted = _untrusted
+            val untrusted = untrustedExtensions
                 .filter { showNsfw || !it.isNsfw }
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
-            val available = _available
+            val available = availableExtensions
                 .filter { extension ->
                     val isNsfwAllowed = showNsfw ||
-                        (!extension.isNsfw && extension.sources.none { isNsfwSource(it.id, it.name, _installed) })
+                        (!extension.isNsfw && extension.sources.none { source -> isNsfwSource(source.id, source.name, installedExtensions) })
                     isNsfwAllowed &&
-                        _installed.none {
+                        installedExtensions.none {
                             // KMK -->
                             it.signatureHash == extension.signatureHash &&
                                 // KMK <--
                                 it.pkgName == extension.pkgName
                         } &&
-                        _untrusted.none {
+                        untrustedExtensions.none {
                             // KMK -->
                             it.signatureHash == extension.signatureHash &&
                                 // KMK <--
