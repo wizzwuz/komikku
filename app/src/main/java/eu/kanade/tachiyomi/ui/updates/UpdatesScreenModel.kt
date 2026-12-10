@@ -571,7 +571,7 @@ class UpdatesScreenModel(
     // KMK <--
 
     private fun getUpdatesItemPreferenceFlow(): Flow<ItemPreferences> {
-        return combine(
+        return combine<Any, ItemPreferences>(
             updatesPreferences.filterDownloaded().changes(),
             updatesPreferences.filterUnread().changes(),
             updatesPreferences.filterStarted().changes(),
