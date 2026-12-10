@@ -65,17 +65,33 @@ jobs:
         run: |
           mkdir -p ~/.gradle/init.d
           cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
-          def addMirrorFirst = { RepositoryHandler repos ->
-              def mirror = repos.maven { url = "https://maven-central.storage-download.googleapis.com/maven2" }
-              repos.remove(mirror)
-              repos.add(0, mirror)
+          def replaceMavenCentral = { RepositoryHandler repos ->
+              repos.all { ArtifactRepository repo ->
+                  if (repo instanceof MavenArtifactRepository && repo.url.toString().startsWith("https://repo.maven.apache.org/maven2")) {
+                      repo.url = "https://maven-central.storage-download.googleapis.com/maven2"
+                  }
+              }
           }
-          beforeSettings { settings ->
-              addMirrorFirst(settings.pluginManagement.repositories)
-              addMirrorFirst(settings.dependencyResolutionManagement.repositories)
+          def prioritizeMirror = { RepositoryHandler repos ->
+              def mirror = repos.find { it instanceof MavenArtifactRepository && it.url.toString().startsWith("https://maven-central.storage-download.googleapis.com") }
+              if (mirror != null) {
+                  repos.remove(mirror)
+                  repos.add(0, mirror)
+              }
+          }
+          gradle.settingsEvaluated { settings ->
+              replaceMavenCentral(settings.pluginManagement.repositories)
+              prioritizeMirror(settings.pluginManagement.repositories)
+              replaceMavenCentral(settings.dependencyResolutionManagement.repositories)
+              prioritizeMirror(settings.dependencyResolutionManagement.repositories)
           }
           allprojects {
-              addMirrorFirst(buildscript.repositories)
+              replaceMavenCentral(buildscript.repositories)
+              replaceMavenCentral(repositories)
+              afterEvaluate {
+                  prioritizeMirror(buildscript.repositories)
+                  prioritizeMirror(repositories)
+              }
           }
           EOF
 
