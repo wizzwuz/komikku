@@ -4,7 +4,7 @@ on:
     branches:
       # - develop
       - master
-      - v1.14.2-lewd
+      - v1.14.2
     paths:
       - '**'
       - '!**.md'
