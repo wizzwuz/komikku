@@ -80,17 +80,28 @@ jobs:
               }
           }
           gradle.settingsEvaluated { settings ->
-              replaceMavenCentral(settings.pluginManagement.repositories)
-              prioritizeMirror(settings.pluginManagement.repositories)
+              if (settings.pluginManagement.repositories.isEmpty()) {
+                  settings.pluginManagement.repositories.maven {
+                      url = "https://maven-central.storage-download.googleapis.com/maven2"
+                  }
+                  settings.pluginManagement.repositories.gradlePluginPortal()
+              } else {
+                  replaceMavenCentral(settings.pluginManagement.repositories)
+                  prioritizeMirror(settings.pluginManagement.repositories)
+              }
               replaceMavenCentral(settings.dependencyResolutionManagement.repositories)
               prioritizeMirror(settings.dependencyResolutionManagement.repositories)
           }
           allprojects {
               replaceMavenCentral(buildscript.repositories)
               replaceMavenCentral(repositories)
-              afterEvaluate {
-                  prioritizeMirror(buildscript.repositories)
-                  prioritizeMirror(repositories)
+          }
+          gradle.projectsEvaluated { g ->
+              if (g.parent != null) {
+                  g.allprojects {
+                      prioritizeMirror(buildscript.repositories)
+                      prioritizeMirror(repositories)
+                  }
               }
           }
           EOF
