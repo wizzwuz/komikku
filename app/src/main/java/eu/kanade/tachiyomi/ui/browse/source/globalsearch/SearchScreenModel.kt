@@ -9,6 +9,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
+import exh.util.isNsfwSource
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -27,6 +28,7 @@ import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.QuerySanitizer.sanitize
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
@@ -42,6 +44,7 @@ abstract class SearchScreenModel(
     private val networkToLocalManga: NetworkToLocalManga = Injekt.get(),
     private val getManga: GetManga = Injekt.get(),
     private val preferences: SourcePreferences = Injekt.get(),
+    private val libraryPreferences: LibraryPreferences = Injekt.get(),
 ) : StateScreenModel<SearchScreenModel.State>(initialState) {
 
     private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
@@ -80,6 +83,11 @@ abstract class SearchScreenModel(
                 mutableState.update { it.copy(sourceFilter = state) }
             }
         }
+        screenModelScope.launch {
+            libraryPreferences.showLewd().changes().collectLatest { showLewd ->
+                mutableState.update { it.copy(showLewd = showLewd) }
+            }
+        }
         // KMK <--
     }
 
@@ -106,7 +114,12 @@ abstract class SearchScreenModel(
     }
 
     // KMK -->
-    fun hasPinnedSources(): Boolean = getEnabledSources().any { "${it.id}" in pinnedSources }
+    fun hasPinnedSources(): Boolean {
+        val showLewd = libraryPreferences.showLewd().get()
+        return getEnabledSources().any {
+            "${it.id}" in pinnedSources && (showLewd || !isNsfwSource(it.id, it.name))
+        }
+    }
 
     fun shouldPinnedSourcesHidden() {
         if (!hasPinnedSources()) {
@@ -116,7 +129,9 @@ abstract class SearchScreenModel(
     // KMK <--
 
     private fun getSelectedSources(): List<Source> {
+        val showLewd = libraryPreferences.showLewd().get()
         val enabledSources = getEnabledSources()
+            .filter { showLewd || !isNsfwSource(it.id, it.name) }
 
         val filter = extensionFilter
         if (filter.isNullOrEmpty()) {
@@ -246,12 +261,17 @@ abstract class SearchScreenModel(
         val searchQuery: String? = null,
         val sourceFilter: SourceFilter = SourceFilter.PinnedOnly,
         val onlyShowHasResults: Boolean = false,
+        val showLewd: Boolean = true,
         val items: PersistentMap<Source, SearchItemResult> = persistentMapOf(),
         val dialog: Dialog? = null,
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }
         val total: Int = items.size
-        val filteredItems = items.filter { (_, result) -> result.isVisible(onlyShowHasResults) }
+        val filteredItems = items
+            .filter { (source, result) ->
+                (showLewd || !isNsfwSource(source.id, source.name)) &&
+                    result.isVisible(onlyShowHasResults)
+            }
             .toImmutableMap()
     }
 

@@ -1,11 +1,29 @@
 package exh.util
 
+import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.model.Extension
+import exh.source.eHentaiSourceIds
 import exh.source.isEhBasedManga
 import exh.source.nHentaiSourceIds
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+fun isNsfwSource(
+    sourceId: Long,
+    sourceName: String? = null,
+    installedExtensions: List<Extension.Installed> = Injekt.get<ExtensionManager>().installedExtensionsFlow.value,
+): Boolean {
+    if (sourceId in eHentaiSourceIds || sourceId in nHentaiSourceIds || sourceId in 6905L..6913L) {
+        return true
+    }
+    if (installedExtensions.any { ext -> ext.isNsfw && ext.sources.any { it.id == sourceId } }) {
+        return true
+    }
+    val resolvedName = sourceName ?: Injekt.get<SourceManager>().get(sourceId)?.name
+    return resolvedName != null && isHentaiSource(resolvedName)
+}
 
 fun Manga.isLewd(): Boolean {
     val sourceName = Injekt.get<SourceManager>().get(source)?.name

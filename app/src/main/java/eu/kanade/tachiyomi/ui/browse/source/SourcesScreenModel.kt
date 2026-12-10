@@ -18,6 +18,7 @@ import eu.kanade.domain.source.service.SourcePreferences.DataSaver
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.browse.SourceUiModel
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
+import exh.util.isNsfwSource
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.model.Pin
 import tachiyomi.domain.source.model.Source
 import uy.kohesive.injekt.Injekt
@@ -53,6 +55,7 @@ class SourcesScreenModel(
     private val toggleExcludeFromDataSaver: ToggleExcludeFromDataSaver = Injekt.get(),
     private val setSourceCategories: SetSourceCategories = Injekt.get(),
     private val sourcePreferences: SourcePreferences = Injekt.get(),
+    private val libraryPreferences: LibraryPreferences = Injekt.get(),
     val smartSearchConfig: SourcesScreen.SmartSearchConfig?,
     // SY <--
 ) : StateScreenModel<SourcesScreenModel.State>(State()) {
@@ -66,8 +69,12 @@ class SourcesScreenModel(
         // SY -->
         combine(
             // KMK -->
-            state.map { Pair(it.searchQuery, it.nsfwOnly) }
-                .distinctUntilChanged().debounce(SEARCH_DEBOUNCE_MILLIS),
+            combine(
+                state.map { Pair(it.searchQuery, it.nsfwOnly) }
+                    .distinctUntilChanged().debounce(SEARCH_DEBOUNCE_MILLIS),
+                libraryPreferences.showLewd().changes(),
+                ::Pair,
+            ),
             // KMK <--
             getEnabledSources.subscribe(),
             getSourceCategories.subscribe(),
@@ -96,7 +103,7 @@ class SourcesScreenModel(
 
     private fun collectLatestSources(
         // KMK -->
-        filters: Pair<String?, Boolean>,
+        filters: Pair<Pair<String?, Boolean>, Boolean>,
         unfilteredSources: List<Source>,
         // sources: List<Source>,
         // KMK <--
@@ -105,8 +112,9 @@ class SourcesScreenModel(
         showPin: Boolean,
     ) {
         // KMK -->
-        val searchQuery = filters.first
-        val nsfwOnly = filters.second
+        val searchQuery = filters.first.first
+        val nsfwOnly = filters.first.second
+        val showLewd = filters.second
         val queryFilter: (String?) -> ((Source) -> Boolean) = { query ->
             filter@{ source ->
                 if (query.isNullOrBlank()) return@filter true
@@ -120,6 +128,7 @@ class SourcesScreenModel(
             }
         }
         val sources = unfilteredSources
+            .filter { showLewd || !isNsfwSource(it.id, it.name) }
             .filter { !nsfwOnly || it.installedExtension?.isNsfw != false }
             .filter(queryFilter(searchQuery))
         // KMK <--

@@ -189,6 +189,8 @@ data object LibraryTab : Tab {
                         Injekt.get<DownloadCache>().invalidateCache()
                         context.toast(MR.strings.download_cache_invalidated)
                     },
+                    showLewd = state.showLewd,
+                    onToggleLewd = screenModel::toggleShowLewd,
                     // For scroll overlay when no tab
                     scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
                 )

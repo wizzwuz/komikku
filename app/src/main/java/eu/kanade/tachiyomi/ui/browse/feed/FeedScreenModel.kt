@@ -13,6 +13,7 @@ import eu.kanade.presentation.browse.FeedItemUI
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import exh.util.isNsfwSource
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -22,6 +23,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -36,6 +38,7 @@ import tachiyomi.core.common.util.QuerySanitizer.sanitize
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.source.interactor.CountFeedSavedSearchGlobal
@@ -69,6 +72,7 @@ open class FeedScreenModel(
     private val deleteFeedSavedSearchById: DeleteFeedSavedSearchById = Injekt.get(),
     // KMK -->
     private val reorderFeed: ReorderFeed = Injekt.get(),
+    private val libraryPreferences: LibraryPreferences = Injekt.get(),
     // KMK <--
 ) : StateScreenModel<FeedScreenState>(FeedScreenState()) {
 
@@ -83,11 +87,21 @@ open class FeedScreenModel(
     var pushed: Boolean = false
 
     init {
-        getFeedSavedSearchGlobal.subscribe()
-            .distinctUntilChanged()
-            .onEach {
+        combine(
+            getFeedSavedSearchGlobal.subscribe().distinctUntilChanged(),
+            libraryPreferences.showLewd().changes(),
+            ::Pair,
+        )
+            .onEach { (feeds, showLewd) ->
                 sourceManager.isInitialized.first { it }
-                val items = getSourcesToGetFeed(it).map { (feed, savedSearch) ->
+                val filteredFeeds = if (showLewd) {
+                    feeds
+                } else {
+                    feeds.filterNot { feed ->
+                        isNsfwSource(feed.source, sourceManager.get(feed.source)?.name)
+                    }
+                }
+                val items = getSourcesToGetFeed(filteredFeeds).map { (feed, savedSearch) ->
                     createCatalogueSearchItem(
                         feed = feed,
                         savedSearch = savedSearch,
@@ -194,9 +208,11 @@ open class FeedScreenModel(
         val disabledSources = sourcePreferences.disabledSources().get()
             .mapNotNull { it.toLongOrNull() }
 
+        val showLewd = libraryPreferences.showLewd().get()
         val list = sourceManager.getVisibleSources()
             .filter { it.lang in languages }
             .filterNot { it.id in disabledSources }
+            .filter { showLewd || !isNsfwSource(it.id, it.name) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { "(${it.lang}) ${it.name}" })
 
         return list.sortedBy { it.id.toString() !in pinnedSources }.toImmutableList()

@@ -122,6 +122,10 @@ class LibraryPreferences(
     // SY <--
 
     // KMK -->
+    fun showLewd() = preferenceStore.getBoolean("pref_show_lewd", true)
+    // KMK <--
+
+    // KMK -->
     fun filterCategories() = preferenceStore.getBoolean(
         "pref_filter_library_categories",
         false,

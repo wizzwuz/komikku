@@ -86,6 +86,7 @@ import mihon.core.common.utils.mutate
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
+import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.lang.compareToWithCollator
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
@@ -330,6 +331,16 @@ class LibraryScreenModel(
             }
             .launchIn(screenModelScope)
 
+        // KMK -->
+        libraryPreferences.showLewd().changes()
+            .onEach { showLewd ->
+                mutableState.update { state ->
+                    state.copy(showLewd = showLewd)
+                }
+            }
+            .launchIn(screenModelScope)
+        // KMK <--
+
         combine(
             getLibraryItemPreferencesFlow(),
             getTrackingFiltersFlow(),
@@ -495,7 +506,11 @@ class LibraryScreenModel(
 
         // SY -->
         val filterFnLewd: (LibraryItem) -> Boolean = {
-            applyFilter(filterLewd) { it.libraryManga.manga.isLewd() }
+            if (!preferences.showLewd && it.libraryManga.manga.isLewd()) {
+                false
+            } else {
+                applyFilter(filterLewd) { it.libraryManga.manga.isLewd() }
+            }
         }
         // SY <--
 
@@ -749,6 +764,7 @@ class LibraryScreenModel(
             libraryPreferences.sourceBadge().changes(),
             libraryPreferences.useLangIcon().changes(),
             libraryPreferences.filterCategories().changes(),
+            libraryPreferences.showLewd().changes(),
             // KMK <--
         ) {
             ItemPreferences(
@@ -771,6 +787,7 @@ class LibraryScreenModel(
                 sourceBadge = it[13] as Boolean,
                 useLangIcon = it[14] as Boolean,
                 filterCategories = it[15] as Boolean,
+                showLewd = it[16] as Boolean,
             )
         }
     }
@@ -1192,6 +1209,12 @@ class LibraryScreenModel(
     fun showSettingsDialog() {
         mutableState.update { it.copy(dialog = Dialog.SettingsSheet) }
     }
+
+    // KMK -->
+    fun toggleShowLewd() {
+        libraryPreferences.showLewd().toggle()
+    }
+    // KMK <--
 
     // SY -->
     fun showRecommendationSearchDialog() {
@@ -1703,6 +1726,7 @@ class LibraryScreenModel(
         // SY <--
         // KMK -->
         val filterCategories: Boolean,
+        val showLewd: Boolean,
         // KMK <--
     )
 
@@ -1743,6 +1767,7 @@ class LibraryScreenModel(
         val filterCategory: Boolean = false,
         val includedCategories: ImmutableSet<Long> = persistentSetOf(),
         val excludedCategories: ImmutableSet<Long> = persistentSetOf(),
+        val showLewd: Boolean = true,
         // KMK <--
     ) {
         /**

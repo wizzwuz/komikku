@@ -20,6 +20,8 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import exh.source.EH_SOURCE_ID
 import exh.source.EXH_SOURCE_ID
+import exh.util.isLewd
+import exh.util.isNsfwSource
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentListOf
@@ -108,9 +110,10 @@ class UpdatesScreenModel(
                     },
                 downloadCache.changes,
                 downloadManager.queueState,
-                // needed for Kotlin filters (downloaded)
+                // needed for Kotlin filters (downloaded, showLewd)
                 getUpdatesItemPreferenceFlow().distinctUntilChanged { old, new ->
-                    old.filterDownloaded == new.filterDownloaded
+                    old.filterDownloaded == new.filterDownloaded &&
+                        old.showLewd == new.showLewd
                 },
             ) { updates, _, _, itemPreferences ->
                 updates
@@ -170,10 +173,12 @@ class UpdatesScreenModel(
             .launchIn(screenModelScope)
     }
 
-    private fun List<UpdatesItem>.applyFilters(
+    private suspend fun List<UpdatesItem>.applyFilters(
         preferences: ItemPreferences,
     ): List<UpdatesItem> {
         val filterDownloaded = preferences.filterDownloaded
+        val showLewd = preferences.showLewd
+        val lewdMangaCache = if (!showLewd) mutableMapOf<Long, Boolean>() else null
 
         val filterFnDownloaded: (UpdatesItem) -> Boolean = {
             applyFilter(filterDownloaded) {
@@ -183,6 +188,16 @@ class UpdatesScreenModel(
 
         return fastFilter {
             filterFnDownloaded(it)
+        }.let { items ->
+            if (lewdMangaCache == null) {
+                items
+            } else {
+                items.filterNot { item ->
+                    lewdMangaCache.getOrPut(item.update.mangaId) {
+                        getManga.await(item.update.mangaId)?.isLewd() ?: isNsfwSource(item.update.sourceId)
+                    }
+                }
+            }
         }
     }
 
@@ -562,13 +577,15 @@ class UpdatesScreenModel(
             updatesPreferences.filterStarted().changes(),
             updatesPreferences.filterBookmarked().changes(),
             updatesPreferences.filterExcludedScanlators().changes(),
-        ) { downloaded, unread, started, bookmarked, excludedScanlators ->
+            libraryPreferences.showLewd().changes(),
+        ) { flows ->
             ItemPreferences(
-                filterDownloaded = downloaded,
-                filterUnread = unread,
-                filterStarted = started,
-                filterBookmarked = bookmarked,
-                filterExcludedScanlators = excludedScanlators,
+                filterDownloaded = flows[0] as TriState,
+                filterUnread = flows[1] as TriState,
+                filterStarted = flows[2] as TriState,
+                filterBookmarked = flows[3] as TriState,
+                filterExcludedScanlators = flows[4] as Boolean,
+                showLewd = flows[5] as Boolean,
             )
         }
     }
@@ -584,6 +601,7 @@ class UpdatesScreenModel(
         val filterStarted: TriState,
         val filterBookmarked: TriState,
         val filterExcludedScanlators: Boolean,
+        val showLewd: Boolean,
     )
 
     @Immutable

@@ -10,6 +10,8 @@ import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.tachiyomi.util.lang.toLocalDate
+import exh.util.isLewd
+import exh.util.isNsfwSource
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -417,22 +419,36 @@ class HistoryScreenModel(
             historyPreferences.filterUnfinishedManga().changes(),
             historyPreferences.filterUnfinishedChapter().changes(),
             historyPreferences.filterNonLibraryManga().changes(),
-        ) { unfinishedManga, unfinishedChapter, nonLibraryManga ->
+            libraryPreferences.showLewd().changes(),
+        ) { unfinishedManga, unfinishedChapter, nonLibraryManga, showLewd ->
             ItemPreferences(
                 filterUnfinishedManga = unfinishedManga,
                 filterUnfinishedChapter = unfinishedChapter,
                 filterNonLibraryManga = nonLibraryManga,
+                showLewd = showLewd,
             )
         }
     }
 
     private fun subscribeHistory(query: String?, pref: ItemPreferences): Flow<List<HistoryWithRelations>> {
-        return getHistory.subscribe(
+        val flow = getHistory.subscribe(
             query ?: "",
             unfinishedManga = pref.filterUnfinishedManga.toBooleanOrNull(),
             unfinishedChapter = pref.filterUnfinishedChapter.toBooleanOrNull(),
             nonLibraryEntries = pref.filterNonLibraryManga.toBooleanOrNull(),
         )
+        return if (pref.showLewd) {
+            flow
+        } else {
+            flow.map { list ->
+                val lewdMangaCache = mutableMapOf<Long, Boolean>()
+                list.filterNot { item ->
+                    lewdMangaCache.getOrPut(item.mangaId) {
+                        getManga.await(item.mangaId)?.isLewd() ?: isNsfwSource(item.coverData.sourceId)
+                    }
+                }
+            }
+        }
     }
 
     fun showFilterDialog() {
@@ -444,6 +460,7 @@ class HistoryScreenModel(
         val filterUnfinishedManga: TriState,
         val filterUnfinishedChapter: TriState,
         val filterNonLibraryManga: TriState,
+        val showLewd: Boolean,
     )
     // KMK <--
 

@@ -23,6 +23,7 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.SearchToolbar
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.i18n.stringResource
@@ -49,6 +50,10 @@ fun LibraryToolbar(
     onSearchQueryChange: (String?) -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
     onInvalidateDownloadCache: (Context) -> Unit,
+    // KMK -->
+    showLewd: Boolean,
+    onToggleLewd: () -> Unit,
+    // KMK <--
 ) = when {
     selectedCount > 0 -> LibrarySelectionToolbar(
         selectedCount = selectedCount,
@@ -72,6 +77,10 @@ fun LibraryToolbar(
         // SY <--
         scrollBehavior = scrollBehavior,
         onInvalidateDownloadCache = onInvalidateDownloadCache,
+        // KMK -->
+        showLewd = showLewd,
+        onToggleLewd = onToggleLewd,
+        // KMK <--
     )
 }
 
@@ -92,6 +101,10 @@ private fun LibraryRegularToolbar(
     // SY <--
     scrollBehavior: TopAppBarScrollBehavior?,
     onInvalidateDownloadCache: (Context) -> Unit,
+    // KMK -->
+    showLewd: Boolean,
+    onToggleLewd: () -> Unit,
+    // KMK <--
 ) {
     val context = LocalContext.current
     val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
@@ -143,6 +156,12 @@ private fun LibraryRegularToolbar(
                             onInvalidateDownloadCache(context)
                         },
                     ),
+                    // KMK -->
+                    AppBar.OverflowAction(
+                        title = stringResource(if (showLewd) KMR.strings.action_lewd_on else KMR.strings.action_lewd_off),
+                        onClick = onToggleLewd,
+                    ),
+                    // KMK <--
                 ).builder().apply {
                     // SY -->
                     if (onClickSyncExh != null) {

@@ -3,8 +3,10 @@ package eu.kanade.domain.source.interactor
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import exh.source.BlacklistedSources
+import exh.util.isNsfwSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.model.Source
 import tachiyomi.domain.source.repository.SourceRepository
 import java.util.SortedMap
@@ -12,18 +14,23 @@ import java.util.SortedMap
 class GetLanguagesWithSources(
     private val repository: SourceRepository,
     private val preferences: SourcePreferences,
+    private val libraryPreferences: LibraryPreferences,
 ) {
 
     fun subscribe(): Flow<SortedMap<String, List<Source>>> {
         return combine(
             preferences.enabledLanguages().changes(),
             preferences.disabledSources().changes(),
+            libraryPreferences.showLewd().changes(),
             repository.getOnlineSources(),
-        ) { enabledLanguage, disabledSource, onlineSources ->
-            val sortedSources = onlineSources.filterNot { it.id in BlacklistedSources.HIDDEN_SOURCES }.sortedWith(
-                compareBy<Source> { it.id.toString() in disabledSource }
-                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
-            )
+        ) { enabledLanguage, disabledSource, showLewd, onlineSources ->
+            val sortedSources = onlineSources
+                .filterNot { it.id in BlacklistedSources.HIDDEN_SOURCES }
+                .filter { showLewd || !isNsfwSource(it.id, it.name) }
+                .sortedWith(
+                    compareBy<Source> { it.id.toString() in disabledSource }
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+                )
 
             sortedSources
                 .groupBy { it.lang }
