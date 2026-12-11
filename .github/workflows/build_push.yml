@@ -78,9 +78,15 @@ jobs:
                   repos.remove(mirror)
                   repos.add(0, mirror)
               }
+              def googleRepo = repos.find { it instanceof MavenArtifactRepository && it.url.toString().startsWith("https://dl.google.com") }
+              if (googleRepo != null) {
+                  repos.remove(googleRepo)
+                  repos.add(0, googleRepo)
+              }
           }
           gradle.settingsEvaluated { settings ->
               if (settings.pluginManagement.repositories.isEmpty()) {
+                  settings.pluginManagement.repositories.google()
                   settings.pluginManagement.repositories.maven {
                       url = "https://maven-central.storage-download.googleapis.com/maven2"
                   }
@@ -92,16 +98,14 @@ jobs:
               replaceMavenCentral(settings.dependencyResolutionManagement.repositories)
               prioritizeMirror(settings.dependencyResolutionManagement.repositories)
           }
-          allprojects {
-              replaceMavenCentral(buildscript.repositories)
-              replaceMavenCentral(repositories)
-          }
-          gradle.projectsEvaluated { g ->
-              if (g.parent != null) {
-                  g.allprojects {
-                      prioritizeMirror(buildscript.repositories)
-                      prioritizeMirror(repositories)
-                  }
+          allprojects { p ->
+              replaceMavenCentral(p.buildscript.repositories)
+              replaceMavenCentral(p.repositories)
+              p.afterEvaluate {
+                  replaceMavenCentral(p.buildscript.repositories)
+                  prioritizeMirror(p.buildscript.repositories)
+                  replaceMavenCentral(p.repositories)
+                  prioritizeMirror(p.repositories)
               }
           }
           EOF

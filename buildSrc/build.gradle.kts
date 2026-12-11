@@ -16,7 +16,7 @@ dependencies {
 }
 
 repositories {
-    gradlePluginPortal()
-    mavenCentral()
     google()
+    mavenCentral()
+    gradlePluginPortal()
 }
