@@ -92,8 +92,9 @@ class Downloader(
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     // SY <--
     private val translationPreferences: TranslationPreferences = Injekt.get(),
-    private val translationManager: TranslationManager by injectLazy(),
 ) {
+
+    private val translationManager: TranslationManager by injectLazy()
 
     /**
      * Store for persisting downloads across restarts.
