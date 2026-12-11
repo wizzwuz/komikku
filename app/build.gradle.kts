@@ -191,6 +191,7 @@ dependencies {
     // SY -->
     implementation(projects.i18nSy)
     // SY <--
+    implementation(projects.i18nAt)
     implementation(projects.core.archive)
     implementation(projects.core.common)
     implementation(projects.coreMetadata)
@@ -337,6 +338,20 @@ dependencies {
 
     // ZXing Android Embedded
     implementation(sylibs.zxing.android.embedded)
+
+    // AT -->
+    // Translation (ML Kit, Gemini, Cloud Translate)
+    implementation(sylibs.mlkit.text.recognition)
+    implementation(sylibs.mlkit.text.recognition.chinese)
+    implementation(sylibs.mlkit.text.recognition.japanese)
+    implementation(sylibs.mlkit.text.recognition.korean)
+    implementation(sylibs.mlkit.text.translate)
+    implementation(sylibs.mlkit.genai.prompt)
+    implementation(sylibs.google.generativeai)
+    implementation(sylibs.google.cloud.translate) {
+        exclude(group = "org.conscrypt", module = "conscrypt-openjdk-uber")
+    }
+    // AT <--
 }
 
 androidComponents {

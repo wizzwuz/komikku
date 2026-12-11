@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="pref_category_translations">Translations</string>
+    <string name="pref_translation_summary">Automatic Translations</string>
+    <string name="manga_translate">Translate</string>
+    <string name="error_mlkit_language_unsupported">MLKit doesn't support this language</string>
+    <string name="error_aicore_unavailable">AICore (Gemini Nano NPU) is not available on this device</string>
+    <string name="pref_aicore_image_context">Use Page Image Context (AICore)</string>
+    <string name="pref_aicore_image_context_summary">Send page image along with synopsis and dialog context to improve NPU translation quality</string>
+    <string name="pref_aicore_model_variant">AICore NPU Model Variant</string>
+    <string name="pref_show_translations">Show Translations</string>
+    <string name="pref_translate_after_downloading">Translate After Downloading</string>
+    <string name="pref_reader_font">Reader Font</string>
+    <string name="pref_group_setup">Translation Setup</string>
+    <string name="pref_translate_from">Translate From</string>
+    <string name="pref_translate_to">Translate To</string>
+    <string name="pref_group_engine">Translator</string>
+    <string name="pref_translator_engine">Translator Engine</string>
+    <string name="pref_sub_engine_api_key">Your Secret Key</string>
+    <string name="pref_engine_api_key">LLM Api Key</string>
+    <string name="pref_group_advanced">Advanced Settings</string>
+    <string name="pref_engine_model">LLM Model</string>
+    <string name="pref_engine_temperature">LLM Temperature</string>
+    <string name="pref_engine_max_output">LLM Max Output Token Count</string>
+    <string name="action_show_translations">Show translations</string>
+    <string name="action_hide_translations">Hide translations</string>
+    <string name="pref_translate_from_auto">Auto Detect</string>
+
+    <!-- Reader Translation Settings & Profiles -->
+    <string name="pref_category_translation">Translation</string>
+    <string name="pref_translation_profile_active">Active Profile</string>
+    <string name="pref_translation_profile_cjk">CJK (Korean/Japanese/Chinese)</string>
+    <string name="pref_translation_profile_latin">Latin (Spanish/Indonesian/English)</string>
+    <string name="pref_translation_no_translations">No translations available for this chapter</string>
+    <string name="action_delete_bubble">Delete bubble</string>
+    <string name="pref_cloud_api_key">Google Cloud API Key</string>
+    <string name="pref_cloud_api_key_summary">Your Google Cloud Translation API Key</string>
+    <string name="pref_cloud_detection_method">Language Detection Method</string>
+    <string name="pref_text_margin">Text Margin</string>
+    <string name="pref_padding_multiplier">Padding Multiplier</string>
+    <string name="pref_oval_height_margin">Oval Height Margin</string>
+    <string name="pref_reset_defaults">Reset to Defaults</string>
+    <string name="pref_translation_text_margin">Text Margin</string>
+    <string name="pref_translation_padding">Padding Multiplier</string>
+    <string name="pref_translation_oval_height">Oval Height %</string>
+    <string name="pref_translation_h_padding">Horizontal Padding</string>
+    <string name="pref_translation_v_padding">Vertical Padding</string>
+
+    <!-- Translation Queue & Errors -->
+    <string name="label_translation_queue">Translation queue</string>
+    <string name="translation_queue_empty">Translation queue is empty</string>
+    <string name="translation_error_title">Translation Failed</string>
+    <string name="translation_error_not_downloaded">Chapter must be downloaded first before translating</string>
+    <string name="translation_error_api_key_missing">API key is missing in Translation Settings</string>
+    <string name="translation_error_quota_exceeded">API quota or rate limit exceeded</string>
+    <string name="translation_error_network">Network connection failed during translation</string>
+    <string name="translation_error_generic">Translation failed: %s</string>
+    <string name="translation_pages_progress">%1$d of %2$d pages</string>
+    <string name="translation_ocr_progress">OCR: %1$d of %2$d pages</string>
+    <string name="translation_translating_progress">Translating: %1$d of %2$d pages</string>
+    <string name="translation_state_in_queue">In queue</string>
+    <string name="action_view_translation_queue">View Translation Queue</string>
+</resources>

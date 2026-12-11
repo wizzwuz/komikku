@@ -52,6 +52,7 @@ class StorageManager(
                 baseDir?.let { parent ->
                     parent.createDirectory(AUTOMATIC_BACKUPS_PATH)
                     parent.createDirectory(LOCAL_SOURCE_PATH)
+                    parent.createDirectory(TRANSLATIONS_PATH)
                     parent.createDirectory(DOWNLOADS_PATH).also {
                         DiskUtil.createNoMediaFile(it, context)
                     }
@@ -87,6 +88,10 @@ class StorageManager(
         return baseDir?.createDirectory(LOGS_PATH)
     }
     // SY <--
+
+    fun getTranslationsDirectory(): UniFile? {
+        return baseDir?.createDirectory(TRANSLATIONS_PATH)
+    }
 
     companion object {
         // KMK -->
@@ -226,3 +231,4 @@ private const val LOCAL_SOURCE_PATH = "local"
 // SY -->
 private const val LOGS_PATH = "logs"
 // SY <--
+private const val TRANSLATIONS_PATH = "translations"

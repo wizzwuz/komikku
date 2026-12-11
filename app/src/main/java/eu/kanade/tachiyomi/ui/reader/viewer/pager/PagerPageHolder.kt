@@ -3,24 +3,35 @@ package eu.kanade.tachiyomi.ui.reader.viewer.pager
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.PointF
 import android.view.LayoutInflater
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.annotation.ColorInt
 import androidx.core.view.isVisible
+import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.widget.ViewPagerAdapter
+import eu.kanade.translation.TranslationManager
+import eu.kanade.translation.data.TranslationFont
+import eu.kanade.translation.presentation.PagerTranslationsView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import okio.Buffer
 import okio.BufferedSource
@@ -31,7 +42,11 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.decoder.ImageDecoder
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.translation.TranslationPreferences
 import tachiyomi.i18n.MR
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import kotlin.math.max
 
 /**
@@ -66,6 +81,14 @@ class PagerPageHolder(
 
     private val scope = MainScope()
 
+    private val translationPreferences: TranslationPreferences = Injekt.get()
+    private val translationManager: TranslationManager = Injekt.get()
+    private val readerPreferences: ReaderPreferences = Injekt.get()
+    private val sourceManager: SourceManager = Injekt.get()
+    private val font = TranslationFont.fromPref(translationPreferences.translationFont)
+    private var showTranslations = true
+    private var translationsView: PagerTranslationsView? = null
+
     /**
      * Job for loading the page and processing changes to the page's status.
      */
@@ -81,6 +104,11 @@ class PagerPageHolder(
         // SY -->
         extraLoadJob = scope.launch { loadPageAndProcessStatus(2) }
         // SY <--
+        showTranslations = readerPreferences.showTranslations().get()
+        readerPreferences.showTranslations().changes().onEach {
+            showTranslations = it
+            translationsView?.isVisible = it
+        }.launchIn(scope)
     }
 
     /**
@@ -426,11 +454,13 @@ class PagerPageHolder(
     private fun setError(error: Throwable?) {
         progressIndicator?.hide()
         showErrorLayout(error)
+        translationsView?.isVisible = false
     }
 
     override fun onImageLoaded() {
         super.onImageLoaded()
         progressIndicator?.hide()
+        addTranslationsView()
     }
 
     /**
@@ -441,12 +471,64 @@ class PagerPageHolder(
         setError(error)
     }
 
+    override fun onCenterChanged(newCenter: PointF?) {
+        super.onCenterChanged(newCenter)
+        getSubsamplingView()?.let { updateTranslationCoords(it) }
+    }
+
     /**
      * Called when an image is zoomed in/out.
      */
     override fun onScaleChanged(newScale: Float) {
         super.onScaleChanged(newScale)
         viewer.activity.hideMenu()
+        getSubsamplingView()?.let { updateTranslationCoords(it) }
+    }
+
+    private fun addTranslationsView() {
+        if (extraPage != null) return
+        val translation = page.translation ?: return
+        removeView(translationsView)
+        translationsView = PagerTranslationsView(context, translation = translation, font = font).apply {
+            onBlockDelete = { blockIndex ->
+                val state = viewer.activity.viewModel.state.value
+                val manga = state.mergedManga?.get(page.chapter.chapter.manga_id) ?: viewer.activity.viewModel.manga
+                val source = manga?.let { sourceManager.get(it.source) }
+                if (manga != null && source != null) {
+                    val chapter = page.chapter.chapter.toDomainChapter()
+                    val fileName = page.pageFileName ?: page.index.toString()
+                    if (chapter != null) {
+                        scope.launch {
+                            val deleted = withContext(Dispatchers.IO) {
+                                translationManager.deleteTranslationBlock(
+                                    chapter = chapter,
+                                    manga = manga,
+                                    source = source,
+                                    pageFileName = fileName,
+                                    blockIndex = blockIndex,
+                                )
+                            }
+                            if (deleted) {
+                                page.translation?.deleteBlock(blockIndex)
+                                addTranslationsView()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        translationsView?.isVisible = showTranslations
+        addView(translationsView, MATCH_PARENT, MATCH_PARENT)
+        getSubsamplingView()?.let { updateTranslationCoords(it) }
+    }
+
+    private fun updateTranslationCoords(vi: SubsamplingScaleImageView) {
+        if (page.translation == null) return
+        val coords = vi.sourceToViewCoord(0f, 0f)
+        if (coords != null) {
+            translationsView?.viewTLState?.value = coords
+        }
+        translationsView?.scaleState?.value = vi.scale
     }
 
     private fun showErrorLayout(error: Throwable?): ReaderErrorBinding {

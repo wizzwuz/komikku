@@ -70,6 +70,7 @@ import eu.kanade.presentation.browse.RelatedMangaTitle
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.ChapterHeader
+import eu.kanade.presentation.manga.components.ChapterTranslationAction
 import eu.kanade.presentation.manga.components.ExpandableMangaDescription
 import eu.kanade.presentation.manga.components.MangaActionRow
 import eu.kanade.presentation.manga.components.MangaBottomActionMenu
@@ -100,6 +101,7 @@ import eu.kanade.tachiyomi.ui.manga.MangaScreenModel
 import eu.kanade.tachiyomi.ui.manga.MergedMangaData
 import eu.kanade.tachiyomi.ui.manga.PagePreviewState
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import eu.kanade.translation.model.TranslationProgressInfo
 import exh.metadata.MetadataUtil
 import exh.source.MERGED_SOURCE_ID
 import exh.source.getMainSource
@@ -145,6 +147,9 @@ fun MangaScreen(
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+    onTranslationChapter: ((ChapterList.Item, ChapterTranslationAction) -> Unit)? = null,
+    translationProgressProvider: (chapterId: Long) -> TranslationProgressInfo = { TranslationProgressInfo() },
+    translationErrorProvider: (chapterId: Long) -> String? = { null },
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
     onWebViewLongClicked: (() -> Unit)?,
@@ -227,6 +232,9 @@ fun MangaScreen(
             navigateUp = navigateUp,
             onChapterClicked = onChapterClicked,
             onDownloadChapter = onDownloadChapter,
+            onTranslationChapter = onTranslationChapter,
+            translationProgressProvider = translationProgressProvider,
+            translationErrorProvider = translationErrorProvider,
             onAddToLibraryClicked = onAddToLibraryClicked,
             onWebViewClicked = onWebViewClicked,
             onWebViewLongClicked = onWebViewLongClicked,
@@ -289,6 +297,9 @@ fun MangaScreen(
             navigateUp = navigateUp,
             onChapterClicked = onChapterClicked,
             onDownloadChapter = onDownloadChapter,
+            onTranslationChapter = onTranslationChapter,
+            translationProgressProvider = translationProgressProvider,
+            translationErrorProvider = translationErrorProvider,
             onAddToLibraryClicked = onAddToLibraryClicked,
             onWebViewClicked = onWebViewClicked,
             onWebViewLongClicked = onWebViewLongClicked,
@@ -354,6 +365,9 @@ private fun MangaScreenSmallImpl(
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+    onTranslationChapter: ((ChapterList.Item, ChapterTranslationAction) -> Unit)? = null,
+    translationProgressProvider: (chapterId: Long) -> TranslationProgressInfo = { TranslationProgressInfo() },
+    translationErrorProvider: (chapterId: Long) -> String? = { null },
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
     onWebViewLongClicked: (() -> Unit)?,
@@ -795,6 +809,9 @@ private fun MangaScreenSmallImpl(
                         // SY <--
                         onChapterClicked = onChapterClicked,
                         onDownloadChapter = onDownloadChapter,
+                        onTranslationChapter = onTranslationChapter,
+                        translationProgressProvider = translationProgressProvider,
+                        translationErrorProvider = translationErrorProvider,
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
                     )
@@ -814,6 +831,9 @@ private fun MangaScreenLargeImpl(
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+    onTranslationChapter: ((ChapterList.Item, ChapterTranslationAction) -> Unit)? = null,
+    translationProgressProvider: (chapterId: Long) -> TranslationProgressInfo = { TranslationProgressInfo() },
+    translationErrorProvider: (chapterId: Long) -> String? = { null },
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
     onWebViewLongClicked: (() -> Unit)?,
@@ -1230,6 +1250,9 @@ private fun MangaScreenLargeImpl(
                                 // SY <--
                                 onChapterClicked = onChapterClicked,
                                 onDownloadChapter = onDownloadChapter,
+                                onTranslationChapter = onTranslationChapter,
+                                translationProgressProvider = translationProgressProvider,
+                                translationErrorProvider = translationErrorProvider,
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
                             )
@@ -1295,6 +1318,9 @@ private fun LazyListScope.sharedChapterItems(
     // SY <--
     onChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+    onTranslationChapter: ((ChapterList.Item, ChapterTranslationAction) -> Unit)?,
+    translationProgressProvider: (chapterId: Long) -> TranslationProgressInfo,
+    translationErrorProvider: (chapterId: Long) -> String?,
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
 ) {
@@ -1361,6 +1387,9 @@ private fun LazyListScope.sharedChapterItems(
                     !isAnyChapterSelected && !(mergedData?.manga?.get(item.chapter.mangaId) ?: manga).isLocal(),
                     downloadStateProvider = { item.downloadState },
                     downloadProgressProvider = { item.downloadProgress },
+                    translationStateProvider = { item.translationState },
+                    translationProgressProvider = { translationProgressProvider(item.id) },
+                    translationErrorProvider = { translationErrorProvider(item.id) },
                     chapterSwipeStartAction = chapterSwipeStartAction,
                     chapterSwipeEndAction = chapterSwipeEndAction,
                     onLongClick = {
@@ -1377,6 +1406,11 @@ private fun LazyListScope.sharedChapterItems(
                     },
                     onDownloadClick = if (onDownloadChapter != null) {
                         { onDownloadChapter(listOf(item), it) }
+                    } else {
+                        null
+                    },
+                    onTranslationClick = if (onTranslationChapter != null) {
+                        { onTranslationChapter(item, it) }
                     } else {
                         null
                     },

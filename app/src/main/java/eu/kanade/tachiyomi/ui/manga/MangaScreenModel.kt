@@ -9,6 +9,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.graphics.Color
@@ -47,12 +48,16 @@ import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
+import eu.kanade.presentation.manga.components.ChapterTranslationAction
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.coil.getBestColor
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.translation.TranslationManager
+import eu.kanade.translation.model.Translation
+import eu.kanade.translation.model.TranslationProgressInfo
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.mdlist.MdList
@@ -191,6 +196,7 @@ class MangaScreenModel(
     private val trackChapter: TrackChapter = Injekt.get(),
     private val downloadManager: DownloadManager = Injekt.get(),
     private val downloadCache: DownloadCache = Injekt.get(),
+    private val translationManager: TranslationManager = Injekt.get(),
     private val getMangaAndChapters: GetMangaWithChapters = Injekt.get(),
     // SY -->
     private val sourceManager: SourceManager = Injekt.get(),
@@ -374,6 +380,8 @@ class MangaScreenModel(
                 }
                 .combine(downloadCache.changes) { state, _ -> state }
                 .combine(downloadManager.queueState) { state, _ -> state }
+                .combine(translationManager.queueState) { state, _ -> state }
+                .combine(translationManager.changes) { state, _ -> state }
                 // SY <--
                 .flowWithLifecycle(lifecycle)
                 .collectLatest { (manga, chapters /* SY --> */, flatMetadata, mergedData /* SY <-- */) ->
@@ -925,9 +933,11 @@ class MangaScreenModel(
             val mergedManga = state.mergedData?.manga?.map { it.value to sourceManager.getOrStub(it.value.source) }
             mergedManga?.forEach { (manga, source) ->
                 downloadManager.deleteManga(manga, source)
+                translationManager.deleteManga(manga, source)
             }
         } else {
             /* SY <-- */ downloadManager.deleteManga(state.manga, state.source)
+            translationManager.deleteManga(state.manga, state.source)
         }
     }
 
@@ -1008,6 +1018,9 @@ class MangaScreenModel(
 
     // Chapters list - start
 
+    private val translationProgress = mutableStateMapOf<Long, TranslationProgressInfo>()
+    private val translationErrors = mutableStateMapOf<Long, String?>()
+
     private fun observeDownloads() {
         // SY -->
         val isMergedSource = source is MergedSource
@@ -1050,6 +1063,80 @@ class MangaScreenModel(
                     }
                 }
         }
+
+        screenModelScope.launchIO {
+            translationManager.statusFlow()
+                .filter {
+                    if (isMergedSource) {
+                        it.manga.id in mergedIds
+                    } else {
+                        it.manga.id == successState?.manga?.id
+                    }
+                }
+                .catch { error -> logcat(LogPriority.ERROR, error) }
+                .flowWithLifecycle(lifecycle)
+                .collect {
+                    withUIContext {
+                        updateTranslationState(it)
+                    }
+                }
+        }
+
+        screenModelScope.launchIO {
+            translationManager.progressFlow()
+                .filter {
+                    if (isMergedSource) {
+                        it.manga.id in mergedIds
+                    } else {
+                        it.manga.id == successState?.manga?.id
+                    }
+                }
+                .catch { error -> logcat(LogPriority.ERROR, error) }
+                .flowWithLifecycle(lifecycle)
+                .collect {
+                    withUIContext {
+                        translationProgress[it.chapter.id] = TranslationProgressInfo(
+                            it.progress,
+                            it.totalPages,
+                            it.stage,
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun updateTranslationState(translation: Translation) {
+        val chapterId = translation.chapter.id
+        translationProgress[chapterId] = TranslationProgressInfo(
+            translation.progress,
+            translation.totalPages,
+            translation.stage,
+        )
+        translationErrors[chapterId] = translation.error
+        updateSuccessState { successState ->
+            val modifiedIndex = successState.chapters.indexOfFirst { it.id == chapterId }
+            if (modifiedIndex < 0) return@updateSuccessState successState
+
+            val newChapters = successState.chapters.toMutableList().apply {
+                val item = removeAt(modifiedIndex)
+                    .copy(translationState = translation.status)
+                add(modifiedIndex, item)
+            }
+            successState.copy(chapters = newChapters)
+        }
+    }
+
+    fun getTranslationProgress(chapterId: Long): TranslationProgressInfo {
+        return translationProgress[chapterId]
+            ?: translationManager.getQueuedTranslationOrNull(chapterId)?.let {
+                TranslationProgressInfo(it.progress, it.totalPages, it.stage)
+            }
+            ?: TranslationProgressInfo(0, 0, Translation.Stage.OCR)
+    }
+
+    fun getTranslationError(chapterId: Long): String? {
+        return translationErrors[chapterId]
+            ?: translationManager.getQueuedTranslationOrNull(chapterId)?.error
     }
 
     private fun updateDownloadState(download: Download) {
@@ -1107,10 +1194,22 @@ class MangaScreenModel(
                 else -> Download.State.NOT_DOWNLOADED
             }
 
+            var translationState = Translation.State.NOT_TRANSLATED
+            if (downloadState == Download.State.DOWNLOADED) {
+                translationState = translationManager.getChapterTranslationStatus(
+                    chapter.id,
+                    chapter.name,
+                    chapter.scanlator,
+                    manga.ogTitle,
+                    sourceManager.getOrStub(manga.source),
+                )
+            }
+
             ChapterList.Item(
                 chapter = chapter,
                 downloadState = downloadState,
                 downloadProgress = activeDownload?.progress ?: 0,
+                translationState = translationState,
                 selected = chapter.id in selectedChapterIds,
                 // SY -->
                 sourceName = source?.getNameForMangaInfo(),
@@ -1334,6 +1433,43 @@ class MangaScreenModel(
         }
     }
 
+    fun runChapterTranslationActions(
+        item: ChapterList.Item,
+        action: ChapterTranslationAction,
+    ) {
+        when (action) {
+            ChapterTranslationAction.START -> {
+                if (item.downloadState != Download.State.DOWNLOADED) return
+                val state = successState ?: return
+                val chapterManga = state.mergedData?.manga?.get(item.chapter.mangaId) ?: state.manga
+                screenModelScope.launchIO {
+                    translationManager.translateChapter(chapterManga, item.chapter)
+                }
+            }
+            ChapterTranslationAction.CANCEL -> {
+                val activeTranslation = translationManager.getQueuedTranslationOrNull(item.chapter.id) ?: return
+                translationManager.cancelQueuedTranslation(activeTranslation)
+                updateTranslationState(activeTranslation.apply { status = Translation.State.NOT_TRANSLATED })
+            }
+            ChapterTranslationAction.DELETE -> {
+                screenModelScope.launchNonCancellable {
+                    try {
+                        val state = successState ?: return@launchNonCancellable
+                        val chapterManga = state.mergedData?.manga?.get(item.chapter.mangaId) ?: state.manga
+                        val chapterSource = sourceManager.getOrStub(chapterManga.source)
+                        translationManager.deleteTranslation(
+                            item.chapter,
+                            chapterManga,
+                            chapterSource,
+                        )
+                    } catch (e: Throwable) {
+                        logcat(LogPriority.ERROR, e)
+                    }
+                }
+            }
+        }
+    }
+
     fun runDownloadAction(action: DownloadAction) {
         val chaptersToDownload = when (action) {
             DownloadAction.NEXT_1_CHAPTER -> getUnreadChaptersSorted().take(1)
@@ -1488,6 +1624,9 @@ class MangaScreenModel(
                                 source,
                                 ignoreCategoryExclusion = true,
                             )
+                            map.value.forEach { chapter ->
+                                translationManager.deleteTranslation(chapter, manga, source)
+                            }
                             if (source.isLocal()) {
                                 // Refresh chapters state for Local source
                                 fetchAllFromSource(
@@ -1507,6 +1646,9 @@ class MangaScreenModel(
                             ignoreCategoryExclusion = true,
                             // KMK <--
                         )
+                        chapters.forEach { chapter ->
+                            translationManager.deleteTranslation(chapter, state.manga, state.source)
+                        }
                         // KMK -->
                         if (state.source.isLocal()) {
                             // Refresh chapters state for Local source
@@ -1552,6 +1694,11 @@ class MangaScreenModel(
                                     source = source,
                                     removeQueued = true,
                                 )
+                                translationManager.deleteManga(
+                                    manga = manga,
+                                    source = source,
+                                    removeQueued = true,
+                                )
                                 if (source.isLocal()) {
                                     // Refresh chapters state for Local source
                                     fetchAllFromSource(
@@ -1563,6 +1710,11 @@ class MangaScreenModel(
                             }
                     } else {
                         downloadManager.deleteManga(
+                            manga = state.manga,
+                            source = state.source,
+                            removeQueued = true,
+                        )
+                        translationManager.deleteManga(
                             manga = state.manga,
                             source = state.source,
                             removeQueued = true,
@@ -2124,6 +2276,7 @@ sealed class ChapterList {
         val chapter: Chapter,
         val downloadState: Download.State,
         val downloadProgress: Int,
+        val translationState: Translation.State = Translation.State.NOT_TRANSLATED,
         val selected: Boolean = false,
         // SY -->
         val sourceName: String?,

@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.translation.model.Translation
+import eu.kanade.translation.model.TranslationProgressInfo
 import me.saket.swipe.SwipeableActionsBox
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
@@ -68,6 +70,10 @@ fun MangaChapterListItem(
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
+    translationStateProvider: () -> Translation.State = { Translation.State.NOT_TRANSLATED },
+    translationProgressProvider: () -> TranslationProgressInfo = { TranslationProgressInfo() },
+    translationErrorProvider: () -> String? = { null },
+    onTranslationClick: ((ChapterTranslationAction) -> Unit)? = null,
 ) {
     // KMK -->
     val swipeBackground = MaterialTheme.colorScheme.primaryContainer
@@ -197,6 +203,17 @@ fun MangaChapterListItem(
                         }
                     }
                 }
+            }
+
+            if (downloadStateProvider() == Download.State.DOWNLOADED) {
+                ChapterTranslationIndicator(
+                    enabled = true,
+                    modifier = Modifier.padding(start = 4.dp),
+                    translationStateProvider = translationStateProvider,
+                    translationProgressProvider = translationProgressProvider,
+                    translationErrorProvider = translationErrorProvider,
+                    onClick = { onTranslationClick?.invoke(it) },
+                )
             }
 
             ChapterDownloadIndicator(

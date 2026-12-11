@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.translation.TranslationManager
 import mihon.core.archive.archiveReader
 import mihon.core.archive.epubReader
 import tachiyomi.core.common.i18n.stringResource
@@ -20,6 +21,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.LocalSource
 import tachiyomi.source.local.io.Format
+import uy.kohesive.injekt.injectLazy
 
 /**
  * Loader used to retrieve the [PageLoader] for a given chapter.
@@ -37,6 +39,8 @@ class ChapterLoader(
     private val mergedManga: Map<Long, Manga>?,
     // SY <--
 ) {
+
+    private val translationManager: TranslationManager by injectLazy()
 
     /**
      * Assigns the chapter's page loader and loads the its pages. Returns immediately if the chapter
@@ -128,11 +132,19 @@ class ChapterLoader(
                         downloadProvider = downloadProvider,
                     )
                     source is HttpSource -> HttpPageLoader(chapter, source)
-                    source is LocalSource -> source.getFormat(chapter.chapter).let { format ->
-                        when (format) {
-                            is Format.Directory -> DirectoryPageLoader(format.file)
-                            is Format.Archive -> ArchivePageLoader(format.file.archiveReader(context))
-                            is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
+                    source is LocalSource -> {
+                        val translations = translationManager.getChapterTranslation(
+                            dbChapter.name,
+                            dbChapter.scanlator,
+                            manga.ogTitle,
+                            source,
+                        )
+                        source.getFormat(chapter.chapter).let { format ->
+                            when (format) {
+                                is Format.Directory -> DirectoryPageLoader(format.file, translations)
+                                is Format.Archive -> ArchivePageLoader(format.file.archiveReader(context), translations)
+                                is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
+                            }
                         }
                     }
                     else -> error(context.stringResource(MR.strings.loader_not_implemented_error))
@@ -146,11 +158,19 @@ class ChapterLoader(
                 downloadManager,
                 downloadProvider,
             )
-            source is LocalSource -> source.getFormat(chapter.chapter).let { format ->
-                when (format) {
-                    is Format.Directory -> DirectoryPageLoader(format.file)
-                    is Format.Archive -> ArchivePageLoader(format.file.archiveReader(context))
-                    is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
+            source is LocalSource -> {
+                val translations = translationManager.getChapterTranslation(
+                    dbChapter.name,
+                    dbChapter.scanlator,
+                    manga.ogTitle,
+                    source,
+                )
+                source.getFormat(chapter.chapter).let { format ->
+                    when (format) {
+                        is Format.Directory -> DirectoryPageLoader(format.file, translations)
+                        is Format.Archive -> ArchivePageLoader(format.file.archiveReader(context), translations)
+                        is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
+                    }
                 }
             }
             source is HttpSource -> HttpPageLoader(chapter, source)

@@ -3,13 +3,18 @@ package eu.kanade.presentation.reader.appbars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.tachiyomi.R
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.at.ATMR
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -19,6 +24,8 @@ fun ReaderTopBar(
     navigateUp: () -> Unit,
     bookmarked: Boolean,
     onToggleBookmarked: () -> Unit,
+    showTranslations: Boolean,
+    onToggleShowTranslations: () -> Unit,
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
@@ -34,6 +41,30 @@ fun ReaderTopBar(
             AppBarActions(
                 actions = persistentListOf<AppBar.AppBarAction>().builder()
                     .apply {
+                        add(
+                            AppBar.Action(
+                                title = stringResource(
+                                    if (showTranslations) {
+                                        ATMR.strings.action_hide_translations
+                                    } else {
+                                        ATMR.strings.action_show_translations
+                                    },
+                                ),
+                                icon = ImageVector.vectorResource(
+                                    if (showTranslations) {
+                                        R.drawable.ic_translate_reader
+                                    } else {
+                                        R.drawable.ic_translate_reader_off
+                                    },
+                                ),
+                                iconTint = if (showTranslations) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                                },
+                                onClick = onToggleShowTranslations,
+                            ),
+                        )
                         add(
                             AppBar.Action(
                                 title = stringResource(

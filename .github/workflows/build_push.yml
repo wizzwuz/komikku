@@ -131,8 +131,13 @@ jobs:
           name: test-report-${{ github.sha }}
           path: app/build/reports/tests/testReleaseUnitTest
 
+      - name: Verify signing configuration
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: |
+          echo "ERROR: SIGNING_KEY secret is missing. Refusing to build with an ephemeral key."
+          exit 1
+
       - name: Sign APK
-        if: env.HAS_SIGNING_KEY == 'true'
         uses: r0adkll/sign-android-release@f30bdd30588842ac76044ecdbd4b6d0e3e813478
         with:
           releaseDirectory: app/build/outputs/apk/release
@@ -150,14 +155,11 @@ jobs:
           version_tag=$(echo ${GITHUB_REF/refs\/heads\//} | sed -r 's/^refs\/(heads|tags)\///' | sed -r 's/[-\/]+/_/g')
           echo "VERSION_TAG=$version_tag"
           echo "VERSION_TAG=$version_tag" >> $GITHUB_OUTPUT
-          if [ -f app/build/outputs/apk/release/app-universal-release-unsigned-signed.apk ]; then
-            mv app/build/outputs/apk/release/app-universal-release-unsigned-signed.apk Komikku-$version_tag.apk
-          else
-            keytool -genkeypair -keystore release-temp.jks -keyalg RSA -keysize 2048 -validity 10000 -alias komikku -storepass komikku -keypass komikku -dname "CN=Komikku"
-            APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner | sort -V | tail -n1)
-            "$APKSIGNER" sign --ks release-temp.jks --ks-pass pass:komikku --key-pass pass:komikku --out Komikku-$version_tag.apk app/build/outputs/apk/release/app-universal-release-unsigned.apk
-            rm -f release-temp.jks
+          if [ ! -f app/build/outputs/apk/release/app-universal-release-unsigned-signed.apk ]; then
+            echo "ERROR: Signed APK not found"
+            exit 1
           fi
+          mv app/build/outputs/apk/release/app-universal-release-unsigned-signed.apk Komikku-$version_tag.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

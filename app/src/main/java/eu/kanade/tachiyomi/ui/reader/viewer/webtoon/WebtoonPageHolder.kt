@@ -15,15 +15,23 @@ import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.dpToPx
+import eu.kanade.translation.TranslationManager
+import eu.kanade.translation.data.TranslationFont
+import eu.kanade.translation.presentation.WebtoonTranslationsView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import okio.Buffer
 import okio.BufferedSource
@@ -33,7 +41,11 @@ import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.translation.TranslationPreferences
 import tachiyomi.i18n.MR
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /**
  * Holder of the webtoon reader for a single page of a chapter.
@@ -79,6 +91,14 @@ class WebtoonPageHolder(
 
     private val scope = MainScope()
 
+    private val translationPreferences: TranslationPreferences = Injekt.get()
+    private val translationManager: TranslationManager = Injekt.get()
+    private val readerPreferences: ReaderPreferences = Injekt.get()
+    private val sourceManager: SourceManager = Injekt.get()
+    private val font = TranslationFont.fromPref(translationPreferences.translationFont)
+    private var showTranslations = true
+    private var translationsView: WebtoonTranslationsView? = null
+
     /**
      * Job for loading the page.
      */
@@ -90,6 +110,12 @@ class WebtoonPageHolder(
         frame.onImageLoaded = { onImageDecoded() }
         frame.onImageLoadError = { error -> setError(error) }
         frame.onScaleChanged = { viewer.activity.hideMenu() }
+
+        showTranslations = readerPreferences.showTranslations().get()
+        readerPreferences.showTranslations().changes().onEach {
+            showTranslations = it
+            translationsView?.isVisible = it
+        }.launchIn(scope)
     }
 
     /**
@@ -121,6 +147,8 @@ class WebtoonPageHolder(
         loadJob?.cancel()
         loadJob = null
 
+        frame.removeView(translationsView)
+        translationsView = null
         removeErrorLayout()
         frame.recycle()
         progressIndicator.setProgress(0)
@@ -151,7 +179,10 @@ class WebtoonPageHolder(
                             progressIndicator.setProgress(value)
                         }
                     }
-                    Page.State.Ready -> setImage()
+                    Page.State.Ready -> {
+                        setImage()
+                        addTranslationsView()
+                    }
                     is Page.State.Error -> setError(state.error)
                 }
             }
@@ -253,6 +284,7 @@ class WebtoonPageHolder(
     private fun setError(error: Throwable?) {
         progressContainer.isVisible = false
         initErrorLayout(error)
+        translationsView?.isVisible = false
     }
 
     /**
@@ -261,6 +293,44 @@ class WebtoonPageHolder(
     private fun onImageDecoded() {
         progressContainer.isVisible = false
         removeErrorLayout()
+        translationsView?.isVisible = showTranslations
+    }
+
+    private fun addTranslationsView() {
+        val translation = page?.translation ?: return
+        frame.removeView(translationsView)
+        translationsView = WebtoonTranslationsView(context, translation = translation, font = font).apply {
+            onBlockDelete = { blockIndex ->
+                val readerPage = page
+                if (readerPage != null) {
+                    val state = viewer.activity.viewModel.state.value
+                    val manga = state.mergedManga?.get(readerPage.chapter.chapter.manga_id)
+                        ?: viewer.activity.viewModel.manga
+                    val source = manga?.let { sourceManager.get(it.source) }
+                    val chapter = readerPage.chapter.chapter.toDomainChapter()
+                    if (manga != null && source != null && chapter != null) {
+                        val fileName = readerPage.pageFileName ?: readerPage.index.toString()
+                        scope.launch {
+                            val deleted = withContext(Dispatchers.IO) {
+                                translationManager.deleteTranslationBlock(
+                                    chapter = chapter,
+                                    manga = manga,
+                                    source = source,
+                                    pageFileName = fileName,
+                                    blockIndex = blockIndex,
+                                )
+                            }
+                            if (deleted) {
+                                readerPage.translation?.deleteBlock(blockIndex)
+                                addTranslationsView()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        translationsView?.isVisible = showTranslations
+        frame.addView(translationsView, MATCH_PARENT, MATCH_PARENT)
     }
 
     /**
