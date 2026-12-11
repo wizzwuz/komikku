@@ -104,6 +104,9 @@ class YandexTranslatorTest {
                     height = 10f,
                     x = 5f,
                     y = 5f,
+                    symWidth = 10f,
+                    symHeight = 10f,
+                    angle = 0f,
                 ),
             ),
         )
