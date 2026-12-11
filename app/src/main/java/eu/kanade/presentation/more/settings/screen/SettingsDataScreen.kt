@@ -645,8 +645,18 @@ object SettingsDataScreen : SearchableSettings {
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.pref_google_drive_sign_in),
                 onClick = {
-                    val intent = googleDriveSync.getSignInIntent()
-                    context.startActivity(intent)
+                    runCatching {
+                        val intent = googleDriveSync.getSignInIntent()
+                        context.startActivity(intent)
+                    }.onFailure { e ->
+                        context.toast(
+                            context.stringResource(
+                                SYMR.strings.google_drive_login_failed,
+                                e.localizedMessage ?: "Missing client_secrets.json",
+                            ),
+                            duration = 5000,
+                        )
+                    }
                 },
             ),
             getGoogleDrivePurge(),
