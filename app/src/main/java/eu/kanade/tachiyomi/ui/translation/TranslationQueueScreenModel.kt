@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import kotlin.time.Duration.Companion.seconds
 
 @Immutable
 data class TranslationQueueSection(
@@ -24,13 +23,13 @@ class TranslationQueueScreenModel(
 ) : ScreenModel {
 
     val queueState: StateFlow<List<Translation>> = translationManager.queueState
-        .stateIn(screenModelScope, SharingStarted.WhileSubscribed(5.seconds), emptyList())
+        .stateIn(screenModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val isRunning: StateFlow<Boolean> = translationManager.isRunningFlow
-        .stateIn(screenModelScope, SharingStarted.WhileSubscribed(5.seconds), translationManager.isRunning)
+        .stateIn(screenModelScope, SharingStarted.WhileSubscribed(5000L), translationManager.isRunning)
 
     val isPaused: StateFlow<Boolean> = translationManager.isPausedFlow
-        .stateIn(screenModelScope, SharingStarted.WhileSubscribed(5.seconds), translationManager.isPaused)
+        .stateIn(screenModelScope, SharingStarted.WhileSubscribed(5000L), translationManager.isPaused)
 
     fun startTranslation() {
         translationManager.startTranslation()

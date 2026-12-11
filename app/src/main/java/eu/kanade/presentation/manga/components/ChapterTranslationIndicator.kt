@@ -102,7 +102,7 @@ private fun NotTranslatedIndicator(
         Icon(
             painter = painterResource(R.drawable.ic_translate_circle),
             contentDescription = stringResource(ATMR.strings.manga_translate),
-            modifier = Modifier.size(IndicatorSize),
+            modifier = Modifier.size(TranslationIndicatorSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -140,17 +140,17 @@ private fun TranslatingIndicator(
 
             CircularProgressIndicator(
                 progress = { fraction },
-                modifier = IndicatorModifier,
+                modifier = TranslationIndicatorModifier,
                 color = strokeColor,
-                strokeWidth = IndicatorStrokeWidth,
+                strokeWidth = TranslationIndicatorStrokeWidth,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 strokeCap = StrokeCap.Round,
             )
         } else {
             CircularProgressIndicator(
-                modifier = IndicatorModifier,
+                modifier = TranslationIndicatorModifier,
                 color = strokeColor,
-                strokeWidth = IndicatorStrokeWidth,
+                strokeWidth = TranslationIndicatorStrokeWidth,
                 trackColor = Color.Transparent,
                 strokeCap = StrokeCap.Butt,
             )
@@ -189,7 +189,7 @@ private fun TranslatingIndicator(
         Icon(
             painter = painterResource(R.drawable.ic_translate),
             contentDescription = null,
-            modifier = TranslatingModifier,
+            modifier = TranslationTranslatingModifier,
             tint = strokeColor,
         )
     }
@@ -216,7 +216,7 @@ private fun TranslatedIndicator(
         Icon(
             painter = painterResource(R.drawable.ic_translate_circle_filled),
             contentDescription = null,
-            modifier = Modifier.size(IndicatorSize),
+            modifier = Modifier.size(TranslationIndicatorSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
@@ -282,7 +282,7 @@ private fun ErrorIndicator(
         Icon(
             imageVector = Icons.Outlined.ErrorOutline,
             contentDescription = stringResource(MR.strings.chapter_error),
-            modifier = Modifier.size(IndicatorSize),
+            modifier = Modifier.size(TranslationIndicatorSize),
             tint = MaterialTheme.colorScheme.error,
         )
     }
@@ -308,14 +308,14 @@ private fun Modifier.commonClickable(
     ),
 )
 
-private val IndicatorSize = 23.dp
-private val IndicatorPadding = 2.dp
+private val TranslationIndicatorSize = 23.dp
+private val TranslationIndicatorPadding = 2.dp
 
 // To match composable parameter name when used later
-private val IndicatorStrokeWidth = IndicatorPadding
+private val TranslationIndicatorStrokeWidth = TranslationIndicatorPadding
 
-private val IndicatorModifier = Modifier
-    .size(IndicatorSize)
-    .padding(IndicatorPadding)
-private val TranslatingModifier = Modifier
-    .size(IndicatorSize - 7.dp)
+private val TranslationIndicatorModifier = Modifier
+    .size(TranslationIndicatorSize)
+    .padding(TranslationIndicatorPadding)
+private val TranslationTranslatingModifier = Modifier
+    .size(TranslationIndicatorSize - 7.dp)

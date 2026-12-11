@@ -211,7 +211,7 @@ object SettingsMainScreen : Screen() {
         ),
         Item(
             titleRes = ATMR.strings.pref_category_translations,
-            subtitleRes = ATMR.strings.pref_translations_summary,
+            subtitleRes = ATMR.strings.pref_translation_summary,
             icon = Icons.Outlined.Translate,
             screen = SettingsTranslationScreen,
         ),
