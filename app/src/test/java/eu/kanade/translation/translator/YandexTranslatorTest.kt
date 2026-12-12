@@ -3,6 +3,13 @@ package eu.kanade.translation.translator
 import eu.kanade.translation.model.PageTranslation
 import eu.kanade.translation.model.TranslationBlock
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -93,7 +100,28 @@ class YandexTranslatorTest {
     }
 
     @Test
-    fun `PageTranslation blocks preserve shape for batch translator`() {
+    fun `translate populates batch block translations and retries on 405 session error`() = runBlocking {
+        var calls = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    calls++
+                    val (code, payload) = if (calls == 1) {
+                        405 to """{"code":405,"message":"Session is invalid"}"""
+                    } else {
+                        200 to """{"code":200,"lang":"ja-en","text":["Hello","Goodbye"]}"""
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("OK")
+                        .body(payload.toResponseBody("application/json".toMediaType()))
+                        .build()
+                },
+            )
+            .build()
+
         val page = PageTranslation(
             imgWidth = 100f,
             imgHeight = 100f,
@@ -104,13 +132,31 @@ class YandexTranslatorTest {
                     height = 10f,
                     x = 5f,
                     y = 5f,
-                    symWidth = 10f,
-                    symHeight = 10f,
+                    symHeight = 5f,
+                    symWidth = 5f,
+                    angle = 0f,
+                ),
+                TranslationBlock(
+                    text = "さようなら",
+                    width = 20f,
+                    height = 10f,
+                    x = 5f,
+                    y = 25f,
+                    symHeight = 5f,
+                    symWidth = 5f,
                     angle = 0f,
                 ),
             ),
         )
-        assertEquals(1, page.blocks.size)
-        assertEquals("こんにちは", page.blocks[0].text)
+        val translator = YandexTranslator(
+            fromLang = TextRecognizerLanguage.JAPANESE,
+            toLang = TextTranslatorLanguage.ENGLISH,
+            okHttpClient = client,
+        )
+        translator.translate(mutableMapOf("001.jpg" to page))
+
+        assertEquals(2, calls)
+        assertEquals("Hello", page.blocks[0].translation)
+        assertEquals("Goodbye", page.blocks[1].translation)
     }
 }
