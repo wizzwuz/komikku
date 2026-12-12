@@ -8,6 +8,14 @@ pluginManagement {
         }
     }
     repositories {
+        exclusiveContent {
+            forRepository {
+                maven(url = "https://www.jitpack.io")
+            }
+            filter {
+                includeGroupByRegex("com\\.github\\..*")
+            }
+        }
         gradlePluginPortal()
         google()
         mavenCentral()
@@ -32,6 +40,14 @@ dependencyResolutionManagement {
     }
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        exclusiveContent {
+            forRepository {
+                maven(url = "https://www.jitpack.io")
+            }
+            filter {
+                includeGroupByRegex("com\\.github\\..*")
+            }
+        }
         mavenCentral()
         google()
         maven(url = "https://www.jitpack.io")
