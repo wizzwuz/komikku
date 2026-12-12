@@ -5,11 +5,16 @@ import eu.kanade.translation.model.PageTranslation
 import eu.kanade.translation.model.TranslationBlock
 import eu.kanade.translation.model.TranslationContext
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import logcat.LogPriority
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
 import tachiyomi.core.common.util.system.logcat
 import java.io.IOException
 import java.util.UUID
@@ -83,8 +88,9 @@ class YandexTranslator(
             okHttpClient.newCall(request).await().use { response ->
                 val raw = response.body.string()
                 if (!response.isSuccessful) {
-                    val parsedCode = runCatching { JSONObject(raw).optInt("code", response.code) }
-                        .getOrDefault(response.code)
+                    val parsedCode = runCatching {
+                        json.parseToJsonElement(raw).jsonObject["code"]?.jsonPrimitive?.intOrNull ?: response.code
+                    }.getOrDefault(response.code)
                     if (!retriedSession && parsedCode == SESSION_INVALID_CODE) {
                         sessionId = newSessionId()
                         return translateBatch(langParam, texts, retriedSession = true)
@@ -122,6 +128,7 @@ class YandexTranslator(
     companion object {
         private const val DEFAULT_ENDPOINT = "https://translate.yandex.net/api/v1/tr.json/translate"
         private const val SESSION_INVALID_CODE = 405
+        private val json = Json { ignoreUnknownKeys = true }
 
         private fun newSessionId(): String = UUID.randomUUID().toString().replace("-", "")
 
@@ -153,15 +160,12 @@ class YandexTranslator(
         }
 
         internal fun parseResponse(jsonString: String): ParsedResponse {
-            val json = JSONObject(jsonString)
-            val code = json.optInt("code", -1)
-            val message = json.optString("message", "")
-            val textArray = json.optJSONArray("text")
-            val translations = if (textArray != null) {
-                List(textArray.length()) { idx -> textArray.optString(idx, "") }
-            } else {
-                emptyList()
-            }
+            val obj = json.parseToJsonElement(jsonString).jsonObject
+            val code = obj["code"]?.jsonPrimitive?.intOrNull ?: -1
+            val message = obj["message"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val translations = obj["text"]?.jsonArray
+                ?.map { it.jsonPrimitive.contentOrNull.orEmpty() }
+                .orEmpty()
             return ParsedResponse(
                 errorCode = code,
                 errorMessage = message,
